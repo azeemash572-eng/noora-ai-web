@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const C = require('../core.js');
 
-test('VERSION is 3.3.5', () => assert.equal(C.VERSION, '3.3.5'));
+test('VERSION is 3.3.6', () => assert.equal(C.VERSION, '3.3.6'));
 
 test('shouldSkipCloudAi still gates cloud when offline (local LLM is a separate offline fallback)', () => {
   assert.equal(C.shouldSkipCloudAi({ netMode: 'online' }, true), false);

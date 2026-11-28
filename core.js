@@ -381,7 +381,7 @@
     `ہنے AI ماڈل نال رابطہ نئیں ہو سکیا (${reason})۔ مفت (بغیر key) AI سرور محدود/مصروف اے۔ پکے جواب لئی Settings → AI provider وچ اپنی API key پاؤ۔`,
     `Hune AI model naal rabta nahi ho sakeya (${reason}). Free (bina key) AI server limited/busy ae. Pakke jawab layi Settings → AI provider vich apni API key pao.`);
 
-  /** 3.3.5: shown only when Astra Brain AND every other provider failed on a photo. Plain Roman Urdu, no jargon. */
+  /** 3.3.6: shown only when Astra Brain AND every other provider failed on a photo. Plain Roman Urdu, no jargon. */
   const visionNeedsKey = (l) => pick(l,
     'Abhi main aap ki tasveer nahi dekh pa rahi, kyunke meri Astra Brain se rabta nahi ho saka. Thori der baad wohi tasveer dobara bhej dein. Phir bhi na chale to Settings → Models & API keys mein Astra Brain ka switch check kar lein, ya apni Gemini key daal dein.',
     'ابھی میں آپ کی تصویر نہیں دیکھ پا رہی، کیونکہ میرا Astra Brain سے رابطہ نہیں ہو سکا۔ تھوڑی دیر بعد وہی تصویر دوبارہ بھیج دیں۔ پھر بھی نہ چلے تو Settings → Models & API keys میں Astra Brain کا سوئچ دیکھ لیں، یا اپنی Gemini key ڈال دیں۔',
@@ -1166,7 +1166,7 @@
 
   // ---------------- Voice / TTS helpers (shared, unit-testable) ----------------
   const BRAIN_URL = 'https://astra-brain.onrender.com';   // 3.2.4: Astra Brain proxy (Gemini key lives only on that server)
-  const BRAIN_VOICES = ['Aoede', 'Zephyr', 'Kore', 'Leda'];   // 3.3.5: Gemini voices; Aoede (Khushbo) is the default
+  const BRAIN_VOICES = ['Aoede', 'Zephyr', 'Kore', 'Leda'];   // 3.3.6: Gemini voices; Aoede (Khushbo) is the default
   /** Text for the Brain voice: no links, Devanagari/Gurmukhi, emoji or markdown (a Roman Urdu voice would mangle them). */
   function cleanBrainSpeech(text) {
     return String(text || '')
@@ -1179,8 +1179,8 @@
       .replace(/\s+/g, ' ')
       .trim();
   }
-  const VERSION = '3.3.5';
-  const BUILD = 93;   // Android versionCode for this release (shown subtly in About)
+  const VERSION = '3.3.6';
+  const BUILD = 94;   // Android versionCode for this release (shown subtly in About)
   // 2.3.0: ElevenLabs removed (paid; silent fallback in the Android WebView). Saved ElevenLabs keys are left untouched but unused.
   // 'native' = Android TextToSpeech through the NooraNative bridge (free, offline-capable, Google voices incl. ur-PK / hi-IN / pa-IN).
   const TTS_PROVIDERS = [
@@ -1511,7 +1511,7 @@
       if (out.voiceLang == null || out.voiceLang === '' || out.voiceLang === 'AUTO') out.voiceLang = 'ENGLISH';
       out.v323Migrated = true;
     }
-    // 3.3.5 (runs once): default voice is Aoede, labelled Khushbo. Anyone still on the old
+    // 3.3.6 (runs once): default voice is Aoede, labelled Khushbo. Anyone still on the old
     // default (Zephyr) or with no saved voice is moved; an explicit Kore / Leda / Aoede pick is kept.
     // A deliberate Zephyr pick cannot be told apart from the old default, so Zephyr is migrated too.
     if (!out.v335Khushbo) {

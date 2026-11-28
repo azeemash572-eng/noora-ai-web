@@ -7,7 +7,7 @@ test('brain: points at the Render proxy, key never in client', () => {
   const app = read('app.js') + read('core.js') + read('index.html');
   assert.ok(!/AIza[0-9A-Za-z_-]{20,}/.test(app), 'no Gemini key in shipped code');
 });
-test('brain: chat (and photos, 3.3.5) go to the Brain; falls back on 503 and keeps the old providers', () => {
+test('brain: chat (and photos, 3.3.6) go to the Brain; falls back on 503 and keeps the old providers', () => {
   const a = read('app.js');
   assert.match(a, /opts\.brain && !opts\.only && S\.astraBrain !== false/);
   assert.match(a, /brain: !medical/);
@@ -86,7 +86,7 @@ test('3.3.3: server style prompt is conversational and /tts limits are roomy eno
   const fs2 = require('fs'); const p = '/workspace/astra-brain/server.mjs';
   if (!fs2.existsSync(p)) return;   // server lives in its own repo
   const s = fs2.readFileSync(p, 'utf8');
-  assert.match(s, /Not a newsreader/); assert.match(s, /soft, sweet, affectionate/); assert.match(s, /only the line after TRANSCRIPT/); assert.match(s, /: \"Aoede\"/); assert.match(s, /TTS_PER_MIN \|\| 20/); assert.match(s, /gemini_busy/); assert.match(s, /edge-tts/); assert.match(s, /modelCool/);
+  assert.match(s, /not a newsreader/i); assert.match(s, /talking face to face/); assert.match(s, /Slightly low and unhurried/); assert.match(s, /only the line after TRANSCRIPT/); assert.match(s, /: \"Aoede\"/); assert.match(s, /TTS_PER_MIN \|\| 20/); assert.match(s, /gemini_busy/); assert.match(s, /edge-tts/); assert.match(s, /modelCool/);
 });
 test('3.3.3: lastVoiceVia is declared before anything can call renderVoiceInfo during init (TDZ regression)', () => {
   const a = read('app.js');
@@ -95,8 +95,8 @@ test('3.3.3: lastVoiceVia is declared before anything can call renderVoiceInfo d
   assert.equal((a.match(/let lastVoiceVia/g) || []).length, 1);
 });
 
-// 3.3.5: default voice is Khushbo (Aoede); old Zephyr default is migrated once
-test('3.3.5: Khushbo / Aoede is the default; Zephyr saves are migrated unless already migrated', () => {
+// 3.3.6: default voice is Khushbo (Aoede); old Zephyr default is migrated once
+test('3.3.6: Khushbo / Aoede is the default; Zephyr saves are migrated unless already migrated', () => {
   assert.equal(C.migrateSettings({}, {}).astraVoiceName, 'Aoede');
   assert.equal(C.migrateSettings({ astraVoiceName: 'Zephyr' }, {}).astraVoiceName, 'Aoede');
   assert.equal(C.migrateSettings({ astraVoiceName: 'Kore' }, {}).astraVoiceName, 'Kore');
@@ -106,4 +106,22 @@ test('3.3.5: Khushbo / Aoede is the default; Zephyr saves are migrated unless al
   assert.equal(C.migrateSettings({ astraVoiceName: 'Zephyr', v335Khushbo: true }, {}).astraVoiceName, 'Zephyr');
   assert.match(read('app.js'), /astraVoiceName: 'Aoede'/);
   assert.match(read('app.js'), /: 'Aoede'\)/);
+});
+
+// 3.3.6: Khushbo Stonic feel — Aoede-only ffmpeg post-FX, TTS pacing, Uzma untouched
+test('3.3.6: Aoede gets Khushbo post-FX; Uzma fallback is not processed; style stays behind TRANSCRIPT', () => {
+  const fs2 = require('fs'); const p = '/workspace/astra-brain/server.mjs';
+  if (!fs2.existsSync(p)) return;
+  const s = fs2.readFileSync(p, 'utf8');
+  const d = fs2.readFileSync('/workspace/astra-brain/Dockerfile', 'utf8');
+  assert.match(d, /ffmpeg/);
+  assert.match(s, /async function colorKhushbo/);
+  assert.match(s, /voice === \"Aoede\"\) \{ wav = await colorKhushbo/);
+  assert.match(s, /asetrate=/);
+  assert.match(s, /atempo=/);
+  assert.match(s, /export function paceForTts/);
+  assert.match(s, /text = paceForTts\(cleanTtsText/);
+  assert.doesNotMatch(s, /colorKhushbo\(.*edge/i);
+  assert.match(s, /KHUSHBO_FEEL/);
+  assert.match(s, /only the line after TRANSCRIPT/);
 });

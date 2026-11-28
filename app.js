@@ -1,4 +1,4 @@
-/* Astra AI 3.3.4 (formerly NOORA AI) command-center web / PWA / Android WebView. Storage keys preserved: noora.settings, IndexedDB noora-ai. */
+/* Astra AI 3.3.5 (formerly NOORA AI) command-center web / PWA / Android WebView. Storage keys preserved: noora.settings, IndexedDB noora-ai. */
 (function () {
   'use strict';
   const C = window.NooraCore, L = C.Lang;
@@ -35,7 +35,7 @@
     provider: C.PROVIDER_FREE, baseUrl: '', apiKey: '', chatModel: '', visionModel: '',
     modelPreset: 'Fast', webSearchOn: true, memoryOn: true,
     pinOn: false, pinHash: '', continuousVoice: false, activeAssistantId: null,
-    astraBrain: true, astraVoice: true, astraVoiceName: 'Zephyr', serverUrl: '', imageProvider: '', imageBaseUrl: '', imageApiKey: '', imageModel: '', videoProvider: '', videoApiKey: '', videoBaseUrl: '',
+    astraBrain: true, astraVoice: true, astraVoiceName: 'Aoede', serverUrl: '', imageProvider: '', imageBaseUrl: '', imageApiKey: '', imageModel: '', videoProvider: '', videoApiKey: '', videoBaseUrl: '',
     mapsProvider: '', defaultCountryCode: '', handsFree: false,
     netMode: 'auto', defaultMessenger: 'ask', imageEditModel: '',
     groqApiKey: '', groqModel: C.GROQ_MODEL, groqAltOn: true,
@@ -374,7 +374,7 @@
   const AI = {
     // 3.2.4: Astra Brain — Gemini with the Astra persona, behind a Render proxy (the key lives only on the server). Plain chat only; any failure falls through to the usual providers.
     async brain(messages, toolPrompt, vision) {
-      // 3.3.4: photos too — the newest user turn may be an OpenAI-style [{type:'text'},{type:'image_url'}] array; images go as data URLs (server caps ~4 MB)
+      // 3.3.5: photos too — the newest user turn may be an OpenAI-style [{type:'text'},{type:'image_url'}] array; images go as data URLs (server caps ~4 MB)
       const partsOf = (m) => Array.isArray(m.content) ? m.content : null;
       if (messages.some((m) => partsOf(m) && partsOf(m).some((p) => p && p.type === 'input_audio'))) return { failure: 'audio is not supported by the Brain' };
       const turns = messages.filter((m) => m && m.role !== 'system' && ((typeof m.content === 'string' && m.content.trim()) || partsOf(m))).slice(-10)
@@ -502,7 +502,7 @@
       }
       // 3.2.4: Astra Brain first for plain chat (no tools / vision / Luna). 503 not_configured → friendly note once, old behaviour for 10 minutes.
       // 3.3.1: also for actionable text ("open settings", "call Ali"): the phone-action JSON-block instructions go along, and the reply is parsed like any JSON-tool answer.
-      // 3.3.4: photos go to the Brain first too (Gemini sees images); the old providers stay as backup
+      // 3.3.5: photos go to the Brain first too (Gemini sees images); the old providers stay as backup
       if (opts.brain && !opts.only && S.astraBrain !== false && Date.now() > brainState.offUntil) {
         const b = await this.brain(messages, withTools ? T.toolPromptFallback(PLATFORM) : '', vision);
         if (b.text) return done(Object.assign(b, withTools ? { jsonTools: true } : {}), 'Astra Brain · ' + (b.model || 'Gemini'));
@@ -1539,7 +1539,7 @@
     if (cmd) { busy = false; return runPlan(cmd.steps, lang); }
 
     const hasImg = processed.some((p) => p.dataUrl), hasAudio = processed.some((p) => p.audio);
-    const brainSees = hasImg && !hasAudio && S.astraBrain !== false && Date.now() > brainState.offUntil;   // 3.3.4: Astra Brain (Gemini) reads photos, no own key needed
+    const brainSees = hasImg && !hasAudio && S.astraBrain !== false && Date.now() > brainState.offUntil;   // 3.3.5: Astra Brain (Gemini) reads photos, no own key needed
     const vr = brainSees ? { ok: true, via: 'Astra Brain' } : T.visionReady(S);
     let usable = processed;
     let skipped = '';
@@ -2927,7 +2927,7 @@
   // 3.3.0: Brain voice — Gemini TTS (soft Urdu female voice) through the astra-brain proxy. Only the per-message speaker button uses it;
   // any error / 429 / 503 / offline falls back to the device voice. Long replies (> 3 chunks) also use the device voice.
   const brainTts = { offUntil: 0, told: false };
-  const brainVoiceName = () => (C.BRAIN_VOICES.includes(S.astraVoiceName) ? S.astraVoiceName : 'Zephyr');
+  const brainVoiceName = () => (C.BRAIN_VOICES.includes(S.astraVoiceName) ? S.astraVoiceName : 'Aoede');
   async function brainTtsFetch(text, voice) {
     const r = await http(C.BRAIN_URL + '/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, voice }) }, 45000);
     if (!r.ok) { const e = new Error(r.error || 'HTTP ' + r.status); e.status = r.status; throw e; }
@@ -4145,7 +4145,7 @@
     'Location — sirf jab aap mausam/raasta poochein.'].join('\n'), [{ label: 'Phone actions kholo', go: true, fn: () => go('phone') }, { label: 'OK' }]);
   $('rowHelp').onclick = () => modal('Help', C.help ? (typeof C.help === 'function' ? C.help(prefLang() || L.ENGLISH) : String(C.help)) : 'Talk to me in English, Roman Urdu, Urdu or Arabic.', [{ label: 'OK' }]);
   $('rowPrivacy').onclick = () => modal('Privacy', 'Sab kuch isi phone par: chats, memory, routine log aur API keys (localStorage / IndexedDB). Routine log mein sirf waqt aur topic ki category hoti hai, messages nahi. AI jawab ke liye sirf aap ka sawal aap ke chune hue AI provider ko jaata hai.', [{ label: 'OK' }]);
-  $('rowWhatsNew').onclick = () => modal('What\'s new in Astra ' + C.VERSION, '• Astra Brain now remembers: your saved notes, your own rules and today\'s date go along with every question\n• Faster first reply: Astra wakes her Brain as soon as you open the app or start typing\n• The top bar now shows "Astra Brain · Gemini" when the Brain is on, not "free Pollinations"\n• Voice typing in Hindi letters is understood as Urdu, and Astra always answers in Roman Urdu letters\n• Plain everyday Urdu words (mashwara, mehfooz, behtari) — no heavy Hindi words\n• A different loving name each time, not the same one again and again\n• Memory switch off now also stops sending your saved notes\n• 3.3.x: soft Gemini voices (Zephyr, Kore, Aoede, Leda) on the speaker button — Settings → Voice\n• 3.3.x: Astra Brain also handles phone actions like "open settings" or "call Ali"', [{ label: 'OK' }]);
+  $('rowWhatsNew').onclick = () => modal('What\'s new in Astra ' + C.VERSION, '• Default voice is now Khushbo (Gemini Aoede) — soft, sweet Urdu; change it in Settings → Voice\n• Astra Brain now remembers: your saved notes, your own rules and today\'s date go along with every question\n• Faster first reply: Astra wakes her Brain as soon as you open the app or start typing\n• The top bar now shows "Astra Brain · Gemini" when the Brain is on, not "free Pollinations"\n• Voice typing in Hindi letters is understood as Urdu, and Astra always answers in Roman Urdu letters\n• Plain everyday Urdu words (mashwara, mehfooz, behtari) — no heavy Hindi words\n• A different loving name each time, not the same one again and again\n• Memory switch off now also stops sending your saved notes\n• 3.3.x: soft Gemini voices (Zephyr, Kore, Aoede, Leda) on the speaker button — Settings → Voice\n• 3.3.x: Astra Brain also handles phone actions like "open settings" or "call Ali"', [{ label: 'OK' }]);
   $('rowReset').onclick = () => { if ($('sDeleteAll')) $('sDeleteAll').click(); };
   // connect tools list
   function connItems() {

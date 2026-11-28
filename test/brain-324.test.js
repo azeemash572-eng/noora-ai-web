@@ -7,7 +7,7 @@ test('brain: points at the Render proxy, key never in client', () => {
   const app = read('app.js') + read('core.js') + read('index.html');
   assert.ok(!/AIza[0-9A-Za-z_-]{20,}/.test(app), 'no Gemini key in shipped code');
 });
-test('brain: chat (and photos, 3.3.4) go to the Brain; falls back on 503 and keeps the old providers', () => {
+test('brain: chat (and photos, 3.3.5) go to the Brain; falls back on 503 and keeps the old providers', () => {
   const a = read('app.js');
   assert.match(a, /opts\.brain && !opts\.only && S\.astraBrain !== false/);
   assert.match(a, /brain: !medical/);
@@ -21,8 +21,8 @@ test('brain: sends the last 10 non-system turns (the full system prompt stays on
 });
 
 // 3.3.0: Astra voice (Gemini TTS via the astra-brain /tts endpoint)
-test('voice: four Gemini voices, Zephyr first; Devanagari/emoji/links removed', () => {
-  assert.deepEqual(C.BRAIN_VOICES, ['Zephyr', 'Kore', 'Aoede', 'Leda']);
+test('voice: four Gemini voices, Aoede (Khushbo) first; Devanagari/emoji/links removed', () => {
+  assert.deepEqual(C.BRAIN_VOICES, ['Aoede', 'Zephyr', 'Kore', 'Leda']);
   assert.equal(C.cleanBrainSpeech('Assalam o alaikum 😊 Captain! नमस्ते https://x.io/a **bold** [1] `code`'), 'Assalam o alaikum Captain! नमस्ते bold code'.replace('नमस्ते ', ''));
 });
 test('voice: speaker button uses the Brain first and falls back to the device voice; settings exist', () => {
@@ -31,7 +31,8 @@ test('voice: speaker button uses the Brain first and falls back to the device vo
   assert.match(a, /brainTtsFailed/); assert.match(a, /C\.BRAIN_URL \+ '\/tts'/);
   assert.match(a, /chunks\.length > 3\) return fallback/); assert.match(a, /text\.length <= 260\) return \[text\]/);
   ['sBrainVoiceOn', 'sBrainVoice', 'btnBrainVoicePreview'].forEach((id) => assert.match(h, new RegExp('id="' + id + '"')));
-  ['Zephyr', 'Kore', 'Aoede', 'Leda'].forEach((v) => assert.match(h, new RegExp('value="' + v + '"')));
+  ['Aoede', 'Zephyr', 'Kore', 'Leda'].forEach((v) => assert.match(h, new RegExp('value="' + v + '"')));
+  assert.match(h, /value="Aoede">Khushbo \(default\)/);
   assert.match(read('astra.css'), /mSpeak\.loading/);
   assert.ok(!/AIza[0-9A-Za-z_-]{20,}/.test(a + read('core.js')));
 });
@@ -50,6 +51,7 @@ test('3.3.1: "voice settings kahan hain" is actionable but the prompt knows Sett
   assert.equal(T.looksActionable('apki voice settings kahan hain'), true);   // why the brain must handle tool turns too
   const p = C.systemPrompt({ aiName: 'Astra' });
   assert.match(p, /APP HELP/); assert.match(p, /Settings → Voice/);
+  assert.match(p, /Khushbo/);
   ['Zephyr', 'Kore', 'Aoede', 'Leda'].forEach((v) => assert.ok(p.includes(v)));
 });
 
@@ -84,11 +86,24 @@ test('3.3.3: server style prompt is conversational and /tts limits are roomy eno
   const fs2 = require('fs'); const p = '/workspace/astra-brain/server.mjs';
   if (!fs2.existsSync(p)) return;   // server lives in its own repo
   const s = fs2.readFileSync(p, 'utf8');
-  assert.match(s, /Not a newsreader/); assert.match(s, /only the line after TRANSCRIPT/); assert.match(s, /TTS_PER_MIN \|\| 20/); assert.match(s, /gemini_busy/); assert.match(s, /edge-tts/); assert.match(s, /modelCool/);
+  assert.match(s, /Not a newsreader/); assert.match(s, /soft, sweet, affectionate/); assert.match(s, /only the line after TRANSCRIPT/); assert.match(s, /: \"Aoede\"/); assert.match(s, /TTS_PER_MIN \|\| 20/); assert.match(s, /gemini_busy/); assert.match(s, /edge-tts/); assert.match(s, /modelCool/);
 });
 test('3.3.3: lastVoiceVia is declared before anything can call renderVoiceInfo during init (TDZ regression)', () => {
   const a = read('app.js');
   assert.ok(a.indexOf("let lastVoiceVia = ''") > 0 && a.indexOf("let lastVoiceVia = ''") < a.indexOf('function renderVoiceInfo'));
   assert.ok(a.indexOf("let lastVoiceVia = ''") < a.indexOf('const loadVoices'));
   assert.equal((a.match(/let lastVoiceVia/g) || []).length, 1);
+});
+
+// 3.3.5: default voice is Khushbo (Aoede); old Zephyr default is migrated once
+test('3.3.5: Khushbo / Aoede is the default; Zephyr saves are migrated unless already migrated', () => {
+  assert.equal(C.migrateSettings({}, {}).astraVoiceName, 'Aoede');
+  assert.equal(C.migrateSettings({ astraVoiceName: 'Zephyr' }, {}).astraVoiceName, 'Aoede');
+  assert.equal(C.migrateSettings({ astraVoiceName: 'Kore' }, {}).astraVoiceName, 'Kore');
+  assert.equal(C.migrateSettings({ astraVoiceName: 'Leda' }, {}).astraVoiceName, 'Leda');
+  assert.equal(C.migrateSettings({ astraVoiceName: 'Aoede' }, {}).astraVoiceName, 'Aoede');
+  // after the one-time flag, a later explicit Zephyr pick is kept
+  assert.equal(C.migrateSettings({ astraVoiceName: 'Zephyr', v335Khushbo: true }, {}).astraVoiceName, 'Zephyr');
+  assert.match(read('app.js'), /astraVoiceName: 'Aoede'/);
+  assert.match(read('app.js'), /: 'Aoede'\)/);
 });

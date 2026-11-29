@@ -178,6 +178,6 @@ test('Settings → AI → OpenAI card: model picker + custom id, Luna web search
   assert.match(a, /\.openaiResponses\(a, model, msgs, o\)/);   // OpenAI attempts go through the Responses path
   assert.match(a, /lunaLinks/);
   for (const f of ['app.js', 'core.js', 'index.html', 'tools.js']) assert.doesNotMatch(read(f), /\bsk-(proj-)?[A-Za-z0-9]{20,}/, f);
-  assert.equal(C.VERSION, '3.3.6'); assert.equal(read('VERSION').trim(), '3.3.6'); assert.match(read('sw.js'), /astra-shell-3\.3\.6/);
-  assert.equal(JSON.parse(read('package.json')).version, '3.3.6');
+  assert.equal(C.VERSION, '3.3.7'); assert.equal(read('VERSION').trim(), '3.3.7'); assert.match(read('sw.js'), /astra-shell-3\.3\.7/);
+  assert.equal(JSON.parse(read('package.json')).version, '3.3.7');
 });

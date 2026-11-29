@@ -4,8 +4,8 @@ const fs = require('node:fs');
 const C = require('../core.js');
 
 test('version is 3.1.0', () => {
-  assert.equal(C.VERSION, '3.3.6');
-  assert.equal(fs.readFileSync(__dirname + '/../VERSION', 'utf8').trim(), '3.3.6');
+  assert.equal(C.VERSION, '3.3.7');
+  assert.equal(fs.readFileSync(__dirname + '/../VERSION', 'utf8').trim(), '3.3.7');
 });
 
 test('tool registry lists expected tools', async () => {

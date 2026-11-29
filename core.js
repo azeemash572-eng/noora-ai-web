@@ -710,6 +710,43 @@
   }
   /** 3.3.1: the app's own map, so "voice settings kahan hain?" gets the real path (also mirrored in the astra-brain persona). */
   const APP_HELP = 'APP HELP (answer "where is X / how do I" questions about this app with these exact paths, briefly; never invent a setting): Settings = the gear tab in the bottom bar. Settings → Voice: Astra\'s soft voice switch, the Astra voice picker (Khushbo / Aoede is the default; also Zephyr, Kore and Leda) with a ▶ Preview button, TTS provider, speed, pitch, volume and the read-every-reply-aloud switch; each reply also has a small speaker button to listen to that reply. Settings → Models & API keys: the Astra Brain switch (Gemini with her personality) and optional Groq, OpenAI, xAI and Gemini keys. Other sections: Account & profile, Personalization, Memory, Phone & permissions, Data & privacy, About (version and updates). A "where is" question is not a phone action: just answer it. ';
+  /** 3.3.7: friendly names for the Gemini voices (Aoede is shown to him as "Khushbo"). */
+  const VOICE_LABELS = { Aoede: 'Khushbo', Zephyr: 'Zephyr', Kore: 'Kore', Leda: 'Leda' };
+  const voiceLabel = (v) => VOICE_LABELS[v] || VOICE_LABELS.Aoede;
+  /** 3.3.7: live self-knowledge — real app version, real voice, and the provider/model that is answering THIS message. Added to the system prompt of every provider. */
+  function selfFacts(o) {
+    o = o || {};
+    const ver = o.version || VERSION;
+    const plat = o.platform === 'android' ? 'the Android app' : o.platform === 'ios-web' ? 'the iPhone web app' : 'the web app';
+    const sel = BRAIN_VOICES.includes(o.voice) ? o.voice : 'Aoede';
+    const others = BRAIN_VOICES.filter((v) => v !== sel).map((v) => voiceLabel(v) + (v !== voiceLabel(v) ? ' (Gemini ' + v + ')' : '')).join(', ');
+    let s = 'LIVE FACTS ABOUT YOURSELF (true right now, read from the app; use them instead of guessing, and never say you cannot see them). ';
+    s += `App: Astra ${ver}${o.build ? ' (build ' + o.build + ')' : ''} in ${plat}. `;
+    if (o.voiceOn === false) s += `Voice: the Astra voice switch is OFF, so replies are read with the phone's own device voice; when it is ON the default is "Khushbo" (a soft, sweet female voice: Gemini voice Aoede with a warm, slightly lower Stonic feel). `;
+    else s += `Voice: your spoken voice is "${voiceLabel(sel)}"${sel === 'Aoede' ? ' — the default: a soft, sweet, warm female voice (Gemini voice Aoede with a slightly lower, unhurried Stonic feel)' : ' (Gemini voice ' + sel + '); the default is Khushbo = Gemini Aoede'}. He can change it in Settings → Voice: ${others}${sel === 'Aoede' ? '' : ', Khushbo (Gemini Aoede, the default)'}. `;
+    const prov = String(o.provider || '').trim();
+    if (prov) {
+      s += `Mind: THIS reply is being produced by ${prov}${o.model ? ' — model ' + o.model : ''}. `;
+      if (/pollinations/i.test(prov)) s += 'Pollinations is a free service that picks the model itself; the app asks for its "openai" model, which Pollinations lists as openai-fast (GPT-6 Luna, no reasoning). The exact backend version is chosen by Pollinations and can change, say that honestly. ';
+    } else s += 'Mind: Astra Brain (Gemini) answers first when it is on; otherwise Groq, then Gemini, OpenAI or xAI if he added keys, and free Pollinations last; offline, a small on-device model or simple built-in replies. ';
+    s += 'He can switch the mind in Settings → Models & API keys (Astra Brain switch; Groq, OpenAI, xAI and Gemini keys). ';
+    s += 'If he asks about your default voice, your default mind/model/brain, your version or which AI is answering, answer directly and honestly from these facts in 1-3 short sentences: Roman Urdu with feminine grammar (bata rahi hoon, hoon, meri), plain Urdu words (awaz, dimaag, mood), no markdown, no asterisks, no bullet symbols; if he writes English, answer in English. ';
+    return s.trim();
+  }
+  /** 3.3.7: honest offline answer for "which voice / which mind / which version" (no AI service is running). */
+  function selfQuestionReply(text, o) {
+    const n = norm(String(text || '')); o = o || {};
+    const askVoice = /\b(awaz|aawaz|avaz|awaaz|voice|aavaz)\b|آواز|आवाज़|आवाज/.test(n) && /\b(kon|kaun|kon si|kaun si|konsi|kaunsi|which|what|default|kya|konsa|kaunsa)\b|کون|कौन/.test(n);
+    const askMind = /\b(mind|dimaag|dimagh|dimag|brain|model|engine|ai)\b|دماغ|दिमाग/.test(n) && /\b(kon|kaun|kon sa|kaun sa|konsa|kaunsa|which|what|default|kya)\b|کون|कौन/.test(n);
+    const askVer = /\b(version|build)\b/.test(n) && /\b(kon|kaun|kya|which|what)\b/.test(n);
+    if (!askVoice && !askMind && !askVer) return null;
+    const sel = BRAIN_VOICES.includes(o.voice) ? o.voice : 'Aoede';
+    const parts = [];
+    if (askVoice) parts.push(o.voiceOn === false ? 'Abhi Astra awaz band hai, isliye phone ki apni awaz chal rahi hai. Dobara on karo to meri default awaz Khushbo hai: narm, meethi aurat ki awaz (Gemini Aoede). Settings mein Voice se badal sakte ho.' : `Meri default awaz Khushbo hai: narm, meethi aurat ki awaz (Gemini Aoede, halki gehri aur dheemi). Abhi ${voiceLabel(sel)} chal rahi hai. Settings mein Voice se Zephyr, Kore ya Leda bhi chun sakte ho.`);
+    if (askMind) parts.push('Abhi internet nahi hai, isliye mera dimaag chhota offline wala hai. Internet ho to pehle Astra Brain (Gemini) jawab deta hai, warna Groq ya free Pollinations. Settings mein Models & API keys se badal sakte ho.');
+    if (askVer) parts.push(`Meri Astra ki version ${o.version || VERSION} hai.`);
+    return parts.join(' ');
+  }
   function systemPrompt(opts) {
     // opts: { userName, aiName, tone, mode, formality, gender, languagePrompt, memories, medical, earlierTopics, summary, assistant, now, platform }
     const o = opts || {};
@@ -759,7 +796,8 @@
     s += `You are ${name}, a warm, caring female assistant (when speaking Urdu / Roman Urdu, use feminine verbs: "karti hoon", "bataungi"). You talk to your owner Azeem (Chaand, male)${o.userName && o.userName.trim() ? ' — the user is ' + o.userName.trim() : ''} with respectful "aap" in Urdu, now and then calling him by a varied loving name (darling, mere hero, Chanda, Captain), never "bhai". Plain everyday Urdu words, never Sanskrit-style Hindi words (sujhaav, surakshit, prayog); never reply in Devanagari. Reply in English by default (match him if he writes Urdu or Roman Urdu), 1-3 short sentences, answer first, no "As an AI". If unsure, say so honestly. No tools. `;
     const mem = (o.memories || []).map((m) => String(m || '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(-6).map((m, i) => (i + 1) + '. ' + m.slice(0, 120));
     if (mem.length) s += 'Saved by the user: ' + mem.join(' ') + ' ';
-    return s.trim().slice(0, 1400);
+    if (o.selfFacts) s += o.selfFacts + ' ';
+    return s.trim().slice(0, 2600);
   }
   /** Back-compat wrapper used by older call sites / tests */
   function systemPromptLegacy(userName, tone, l, memories, medical, earlierTopics, now) {
@@ -1179,8 +1217,8 @@
       .replace(/\s+/g, ' ')
       .trim();
   }
-  const VERSION = '3.3.6';
-  const BUILD = 94;   // Android versionCode for this release (shown subtly in About)
+  const VERSION = '3.3.7';
+  const BUILD = 95;   // Android versionCode for this release (shown subtly in About)
   // 2.3.0: ElevenLabs removed (paid; silent fallback in the Android WebView). Saved ElevenLabs keys are left untouched but unused.
   // 'native' = Android TextToSpeech through the NooraNative bridge (free, offline-capable, Google voices incl. ur-PK / hi-IN / pa-IN).
   const TTS_PROVIDERS = [
@@ -1974,7 +2012,7 @@
     keywords, questionRx, wikiLang, greetingReply, medicalWarning, noAi, visionNeedsKey, remembered, memoryList, forgot, help, word, notOnIphone, t4,
     money, perTola, perGram, fxText, metalText, cryptoText, weatherCode, weatherText, askPlace, failed,
     parseRss2Json, parseChatCompletion, cleanAi, tones, modes, modelPresets, MODEL_MAP, systemPrompt, systemPromptCompact, MEMORY_PROMPT_MAX, systemPromptLegacy, recent, searchPrompt, PRESETS, PROVIDER_FREE,
-    BRAIN_URL, BRAIN_VOICES, brainContext, PLAIN_WORDS, varyPetNames, PET_NAMES, cleanBrainSpeech, GROQ_BASE, GROQ_MODEL, GROQ_TIMEOUT_MS, GROQ_FIRST_MS, GROQ_TOTAL_MS, OWN_FIRST_MS, OWN_TOTAL_MS, CHAIN_BUDGET_MS, GROQ_MODELS, groqModelInfo, groqExtraFor, XAI_CHAT_BASE, XAI_CHAT_MODEL, OPENAI_BASE, OPENAI_MODEL, OPENAI_MODELS, openaiModelInfo, openaiEffortFor, openaiExtraFor, openaiKeyOf, openaiErrorText, OPENAI_REASONING, OPENAI_REASONING_LEVELS, openaiReasoningOf, openaiWebSearchOn, lunaSearchActive, toResponsesInput, toResponsesTools, buildResponsesRequest, parseResponsesOutput, parseResponsesStream, responsesCitations, responsesShouldFallback, openaiResponsesCall, groqKeyOf, ownProviderOf, aiRoute, failureKind, fallbackNotice, routeSummary, redactKeys, runAiChain,
+    BRAIN_URL, BRAIN_VOICES, VOICE_LABELS, voiceLabel, selfFacts, selfQuestionReply, brainContext, PLAIN_WORDS, varyPetNames, PET_NAMES, cleanBrainSpeech, GROQ_BASE, GROQ_MODEL, GROQ_TIMEOUT_MS, GROQ_FIRST_MS, GROQ_TOTAL_MS, OWN_FIRST_MS, OWN_TOTAL_MS, CHAIN_BUDGET_MS, GROQ_MODELS, groqModelInfo, groqExtraFor, XAI_CHAT_BASE, XAI_CHAT_MODEL, OPENAI_BASE, OPENAI_MODEL, OPENAI_MODELS, openaiModelInfo, openaiEffortFor, openaiExtraFor, openaiKeyOf, openaiErrorText, OPENAI_REASONING, OPENAI_REASONING_LEVELS, openaiReasoningOf, openaiWebSearchOn, lunaSearchActive, toResponsesInput, toResponsesTools, buildResponsesRequest, parseResponsesOutput, parseResponsesStream, responsesCitations, responsesShouldFallback, openaiResponsesCall, groqKeyOf, ownProviderOf, aiRoute, failureKind, fallbackNotice, routeSummary, redactKeys, runAiChain,
     VERSION, TTS_PROVIDERS, DEFAULT_VOICE_SETTINGS, XAI_TTS_URL, XAI_VOICES, TTS_CHUNK, effectiveTtsProvider, activeVoiceLabel, PIPER_VOICES, piperVoiceFor, ttsLocalesFor, rankNativeVoices, buildXaiTtsRequest, mapXaiTtsError, cleanSpeakText, chunkSpeakText, scoreDeviceVoice, pickBestDeviceVoice, describeDefaultVoice, mergeVoiceSettings, ttsProviderReady, speechErrorMessage, assertNoHardcodedSecrets,
     MEMORY_CATEGORIES, FILE_LIMITS, migrateSettings, homeGreeting, homeLangKey, BUILD, searchConversations, renameConversationRecord, validateUpload, fileMetadata,
     parseSSEChunk, parseStreamBuffer, selectAiProvider, selectImageProvider, selectVideoProvider, imageOpPrompt, imageTestMessage, buildOpenAiImageGen, parseOpenAiImage, imageBaseOk, IMAGE_EDIT_OPS,

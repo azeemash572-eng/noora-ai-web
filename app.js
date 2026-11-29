@@ -1,4 +1,4 @@
-/* Astra AI 3.3.6 (formerly NOORA AI) command-center web / PWA / Android WebView. Storage keys preserved: noora.settings, IndexedDB noora-ai. */
+/* Astra AI 3.3.7 (formerly NOORA AI) command-center web / PWA / Android WebView. Storage keys preserved: noora.settings, IndexedDB noora-ai. */
 (function () {
   'use strict';
   const C = window.NooraCore, L = C.Lang;
@@ -360,6 +360,8 @@
   }
 
   const brainState = { offUntil: 0, told: false };
+  // 3.3.7: live self-knowledge for every provider — the real version, voice and the provider/model that is answering this message
+  const selfFactsFor = (provider, model) => C.selfFacts({ version: C.VERSION, build: C.BUILD, platform: PLATFORM, voice: S.astraVoiceName, voiceOn: S.astraVoice !== false, provider, model });
   let brainCtx = '';   // 3.3.3: compact context for Astra Brain, set by buildMessages()
   const brainWarm = { at: 0 };
   // 3.3.3: the free Render server sleeps after ~15 min; wake it while he is still typing so the first reply is not lost to the fallback
@@ -392,7 +394,7 @@
       const imgChars = turns.reduce((n, t) => n + (t.images || []).reduce((k, u) => k + u.length, 0), 0);
       if (imgChars > 3900000) return { failure: 'photo too large for the Brain' };
       if (toolPrompt) payload.toolPrompt = toolPrompt;
-      if (brainCtx) payload.context = brainCtx;
+      payload.context = selfFactsFor('Astra Brain (Gemini, through the Astra Brain proxy)', '') + (brainCtx ? '\n' + brainCtx : '');
       const r = await http(C.BRAIN_URL + '/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }, 40000);
       brainWarm.at = Date.now();
       if (!r.ok) return { failure: r.error || 'HTTP ' + r.status, status: r.status };
@@ -515,7 +517,7 @@
       const server = opts.only ? '' : (S.serverUrl || '').trim().replace(/\/+$/, '');   // 2.7.0: `only` = ask just that provider (Luna web search)
       if (server) {
         const model = vision && S.visionModel ? S.visionModel : (S.chatModel || 'gemini-2.5-flash');
-        const r = await this.openAi(server + '/ai/chat', model, fallbackMsgs, null, { stream: tryStream, onDelta });
+        const r = await this.openAi(server + '/ai/chat', model, sysAppend(fallbackMsgs, selfFactsFor('your own Server proxy', model)), null, { stream: tryStream, onDelta });
         if (r.text || (r.toolCalls && r.toolCalls.length)) return done(r, 'Server proxy · ' + model);
         reasons.push('server: ' + r.failure);
       }
@@ -527,7 +529,11 @@
         if (Date.now() > budgetEnd) return { failure: 'skipped (time budget)', status: -1 };
         const model = vision ? (a.visionModel || a.model) : a.model;
         const po = { timeout: a.timeout, firstMs: a.firstMs, extra: a.extra };
-        const nativeMsgs = withTools ? sysAppend(messages, T.toolPromptNative(PLATFORM)) : messages;
+        const provName = a.id === 'groq' ? 'Groq' : a.id === 'openai' ? 'OpenAI' : a.id === 'gemini' ? (S.provider || 'Gemini') : (a.label || a.id);
+        const selfNote = selfFactsFor(provName, model);
+        const withSelf = (x) => sysAppend(x, selfNote);
+        const nativeMsgs = withSelf(withTools ? sysAppend(messages, T.toolPromptNative(PLATFORM)) : messages);
+        const plainMsgs = withSelf(messages), fallbackSelf = withSelf(fallbackMsgs);
         // 2.7.0: OpenAI goes through the Responses API (with Chat Completions fallback inside); every other provider is unchanged
         const call = (msgs, o) => a.api === 'responses' ? this.openaiResponses(a, model, msgs, o) : this.openAi(a.url, model, msgs, a.key, o);
         let r = await call(nativeMsgs, Object.assign({ stream: tryStream, onDelta, tools: apiTools }, po));
@@ -540,11 +546,11 @@
           return Object.assign(r, { failure: r.failure || 'empty reply' });
         // provider rejected `tools` (HTTP 400/422) → retry without native tools, JSON-block fallback prompt
         if (withTools && (r.status === 400 || r.status === 422)) {
-          const rj = await call(fallbackMsgs, Object.assign({ stream: tryStream, onDelta }, po));
+          const rj = await call(fallbackSelf, Object.assign({ stream: tryStream, onDelta }, po));
           if (rj.text) return Object.assign(rj, { model, jsonTools: true });
         }
         if (tryStream) {
-          const r2 = await call(withTools && r.status !== 400 ? nativeMsgs : (withTools ? fallbackMsgs : messages), Object.assign({ stream: false, tools: withTools && r.status !== 400 && r.status !== 422 ? apiTools : null }, po));
+          const r2 = await call(withTools && r.status !== 400 ? nativeMsgs : (withTools ? fallbackSelf : plainMsgs), Object.assign({ stream: false, tools: withTools && r.status !== 400 && r.status !== 422 ? apiTools : null }, po));
           if (r2.text || (r2.toolCalls && r2.toolCalls.length)) return Object.assign(r2, { model });
           return { failure: r.failure || r2.failure, status: r.status || r2.status };
         }
@@ -565,11 +571,12 @@
       for (let attempt = 0; attempt < 2; attempt++) {
         if (attempt === 1) await new Promise((r) => setTimeout(r, opts.fastFail ? 500 : 1500));
         const freeModel = 'openai';
-        const a = await this.openAi('https://text.pollinations.ai/openai', freeModel, fallbackMsgs, null, { stream: tryStream, onDelta });
+        const pollMsgs = sysAppend(fallbackMsgs, selfFactsFor('Pollinations (free)', 'openai → openai-fast (GPT-6 Luna)'));
+        const a = await this.openAi('https://text.pollinations.ai/openai', freeModel, pollMsgs, null, { stream: tryStream, onDelta });
         if (a.text) return done(a, 'Pollinations (free)', { warning });
-        const b = await this.plain(fallbackMsgs);
+        const b = await this.plain(pollMsgs);
         if (b.text) return done(b, 'Pollinations (free)', { warning });
-        const c = await this.openAi('https://gen.pollinations.ai/v1/chat/completions', freeModel, fallbackMsgs, null, { stream: tryStream && attempt === 0, onDelta });
+        const c = await this.openAi('https://gen.pollinations.ai/v1/chat/completions', freeModel, pollMsgs, null, { stream: tryStream && attempt === 0, onDelta });
         if (c.text) return done(c, 'Pollinations (free)', { warning });
         if (attempt === 1 || vision) { reasons.push(`free AI: ${a.failure} / ${b.failure} / ${c.failure}`); break; }
       }
@@ -2174,7 +2181,7 @@
     const r = C.route(text, !!lastGen);
     if (OFFLINE_OK.includes(r.type) && !((r.type === 'Alarm' && r.hour == null) || (r.type === 'Timer' && !r.seconds))) return handle(r, text, lang, lastGen);
     busy = true;
-    const small = C.offlineReply(text, lang, S.userName);
+    const small = C.selfQuestionReply(text, { version: C.VERSION, voice: S.astraVoiceName, voiceOn: S.astraVoice !== false }) || C.offlineReply(text, lang, S.userName);
     setVoiceState('THINKING');
     const via = S.netMode === 'offline' ? 'offline mode' : 'no internet';
     if (small) return reply(small, lang, { meta: { via: via + ' · small talk' } });
@@ -2222,7 +2229,7 @@
     return Store.memories().then((mems) => new Promise((resolve) => {
       localChatWaiters[id] = { resolve, lang, via, text };
       // 2.5.0: the on-device model now gets the user's rules/name/memory (compact) and the last few turns instead of a bare message
-      const system = C.systemPromptCompact({ userName: S.userName, aiName: aiName(), customInstructions: S.customInstructions, memories: S.memoryOn === false ? [] : mems });
+      const system = C.systemPromptCompact({ selfFacts: selfFactsFor('the small on-device model (Qwen3-0.6B, offline)', 'Qwen3-0.6B'), userName: S.userName, aiName: aiName(), customInstructions: S.customInstructions, memories: S.memoryOn === false ? [] : mems });
       const hist = C.recent(msgs.filter((m) => !m.pending).map((m) => ({ role: m.role, text: m.text })), 5).slice(0, -1).slice(-4).map((t) => ({ role: t.role === 'assistant' ? 'assistant' : 'user', text: String(t.text).slice(0, 280) }));
       let r; try { r = JSON.parse(n.localChat(JSON.stringify({ id, prompt: text, system, history: hist })) || '{}'); } catch (e) { r = { ok: false, message: String(e) }; }
       if (!r.ok) {
@@ -4145,7 +4152,7 @@
     'Location — sirf jab aap mausam/raasta poochein.'].join('\n'), [{ label: 'Phone actions kholo', go: true, fn: () => go('phone') }, { label: 'OK' }]);
   $('rowHelp').onclick = () => modal('Help', C.help ? (typeof C.help === 'function' ? C.help(prefLang() || L.ENGLISH) : String(C.help)) : 'Talk to me in English, Roman Urdu, Urdu or Arabic.', [{ label: 'OK' }]);
   $('rowPrivacy').onclick = () => modal('Privacy', 'Sab kuch isi phone par: chats, memory, routine log aur API keys (localStorage / IndexedDB). Routine log mein sirf waqt aur topic ki category hoti hai, messages nahi. AI jawab ke liye sirf aap ka sawal aap ke chune hue AI provider ko jaata hai.', [{ label: 'OK' }]);
-  $('rowWhatsNew').onclick = () => modal('What\'s new in Astra ' + C.VERSION, '• Khushbo's voice is warmer and a little lower, closer to the Stonic feel (Settings → Voice)\n• Default voice is now Khushbo (Gemini Aoede) — soft, sweet Urdu; change it in Settings → Voice\n• Astra Brain now remembers: your saved notes, your own rules and today\'s date go along with every question\n• Faster first reply: Astra wakes her Brain as soon as you open the app or start typing\n• The top bar now shows "Astra Brain · Gemini" when the Brain is on, not "free Pollinations"\n• Voice typing in Hindi letters is understood as Urdu, and Astra always answers in Roman Urdu letters\n• Plain everyday Urdu words (mashwara, mehfooz, behtari) — no heavy Hindi words\n• A different loving name each time, not the same one again and again\n• Memory switch off now also stops sending your saved notes\n• 3.3.x: soft Gemini voices (Zephyr, Kore, Aoede, Leda) on the speaker button — Settings → Voice\n• 3.3.x: Astra Brain also handles phone actions like "open settings" or "call Ali"', [{ label: 'OK' }]);
+  $('rowWhatsNew').onclick = () => modal('What\'s new in Astra ' + C.VERSION, '• Version 3.3.7: Astra now knows her own version, voice and which AI is answering, and the Android app gets all of these updates\n• Khushbo\'s voice is warmer and a little lower, closer to the Stonic feel (Settings → Voice)\n• Default voice is now Khushbo (Gemini Aoede) — soft, sweet Urdu; change it in Settings → Voice\n• Astra Brain now remembers: your saved notes, your own rules and today\'s date go along with every question\n• Faster first reply: Astra wakes her Brain as soon as you open the app or start typing\n• The top bar now shows "Astra Brain · Gemini" when the Brain is on, not "free Pollinations"\n• Voice typing in Hindi letters is understood as Urdu, and Astra always answers in Roman Urdu letters\n• Plain everyday Urdu words (mashwara, mehfooz, behtari) — no heavy Hindi words\n• A different loving name each time, not the same one again and again\n• Memory switch off now also stops sending your saved notes\n• 3.3.x: soft Gemini voices (Zephyr, Kore, Aoede, Leda) on the speaker button — Settings → Voice\n• 3.3.x: Astra Brain also handles phone actions like "open settings" or "call Ali"', [{ label: 'OK' }]);
   $('rowReset').onclick = () => { if ($('sDeleteAll')) $('sDeleteAll').click(); };
   // connect tools list
   function connItems() {

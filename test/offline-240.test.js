@@ -3,8 +3,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 const C = require('../core.js');
 
-test('VERSION is 3.3.6', () => {
-  assert.equal(C.VERSION, '3.3.6');
+test('VERSION is 3.3.7', () => {
+  assert.equal(C.VERSION, '3.3.7');
 });
 
 test('offlineReply covers expanded casual lines (EN / Roman Urdu / Urdu / Hindi)', () => {

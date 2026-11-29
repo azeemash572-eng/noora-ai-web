@@ -20,6 +20,8 @@ test('selfFacts: version, Khushbo default voice, other voices, provider/model, w
   assert.match(f, /"Khushbo"/); assert.match(f, /Gemini voice Aoede/); assert.match(f, /Stonic feel/);
   assert.match(f, /Zephyr, Kore, Leda/);
   assert.match(f, /Pollinations \(free\) — model openai/); assert.match(f, /openai-fast/);
+  assert.match(f, /Default mind: Astra Brain/); assert.match(f, /Astra Brain was busy or unreachable and Pollinations \(free\) is answering/);
+  assert.match(C.selfFacts({ provider: 'Pollinations (free)', brainOn: false }), /Astra Brain is off and Pollinations/);
   assert.match(f, /Settings → Models & API keys/); assert.match(f, /Roman Urdu with feminine grammar/); assert.match(f, /no asterisks/);
   const z = C.selfFacts({ voice: 'Zephyr', voiceOn: true, provider: 'Groq', model: 'openai/gpt-oss-120b' });
   assert.match(z, /"Zephyr"/); assert.match(z, /Khushbo \(Gemini Aoede, the default\)/); assert.match(z, /Groq — model openai\/gpt-oss-120b/);

@@ -1,13 +1,13 @@
 {
-  "version": "3.2.3",
-  "build": 86,
-  "apk": "https://github.com/azeemash572-eng/noora-ai-web/releases/download/v3.2.3/Astra-3.2.3.apk",
-  "release": "https://github.com/azeemash572-eng/noora-ai-web/releases/tag/v3.2.3",
-  "published": "2026-11-15",
+  "version": "3.3.7",
+  "build": 95,
+  "apk": "https://github.com/azeemash572-eng/noora-ai-web/releases/download/v3.3.7/Astra-3.3.7.apk",
+  "release": "https://github.com/azeemash572-eng/noora-ai-web/releases/tag/v3.3.7",
+  "published": "2026-11-29",
   "notes": [
-    "Chat layout fix: sending a message now shows your bubble and Astra's reply (a 3.2.2 theme rule had collapsed the chat area on iPhone)",
-    "English is the default language and the default UI language (New chat, Search chats, See all, Today, and the rest). Stored Auto is moved to English once; Urdu and Roman Urdu stay in Settings",
-    "Cyber theme to match azeemash572-eng.github.io/azeem/ — neon cyan, glass cards, HUD details, crown phoenix, and a lightweight neural-network background",
-    "Offline AI upgraded to Qwen3-0.6B — smaller download (~0.35 GB) and quicker, direct replies"
+    "Fixes the 3.3.6 web crash; Astra now knows her own version, voice (Khushbo) and which AI is answering",
+    "Default voice is Khushbo (Gemini Aoede) with a warmer, slightly lower Stonic feel",
+    "Astra Brain (Gemini with her personality) answers first, inside the Android app too",
+    "Photos are read by Astra Brain; plain Roman Urdu messages; iPhone/Android voice fixes"
   ]
 }

@@ -6,7 +6,8 @@ const root = path.join(__dirname, '..'); const read = (f) => fs.readFileSync(pat
 
 test('3.1.0 version + build everywhere', () => {
   assert.equal(C.VERSION, '3.3.7'); assert.equal(C.BUILD, 95); assert.equal(read('VERSION').trim(), '3.3.7');
-  const v = JSON.parse(read('version.json')); assert.equal(v.version, '3.2.3'); assert.equal(v.build, 86); assert.match(v.apk, /releases\/download\/v3\.2\.3\/Astra-3\.2\.3\.apk$/);   // 3.3.1 is a web-only (Pages) update: the APK channel stays on the last published APK
+  // 3.3.7: the Android APK bundles the web files, so version.json must always equal the shipped VERSION/BUILD and point at a published APK (a stale version.json hid 3.3.1-3.3.6 from the phone)
+  const v = JSON.parse(read('version.json')); assert.equal(v.version, C.VERSION); assert.equal(v.build, C.BUILD); assert.match(v.apk, new RegExp('releases/download/v' + C.VERSION.replace(/\./g, '\\.') + '/Astra-' + C.VERSION.replace(/\./g, '\\.') + '\\.apk$'));
   assert.match(read('sw.js'), /astra-shell-3\.3\.7/);
 });
 test('default project: 9:16, three preset scenes, end screen with handle, music at 20 % with ducking', () => {

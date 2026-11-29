@@ -729,8 +729,10 @@
       s += `Mind: THIS reply is being produced by ${prov}${o.model ? ' — model ' + o.model : ''}. `;
       if (/pollinations/i.test(prov)) s += 'Pollinations is a free service that picks the model itself; the app asks for its "openai" model, which Pollinations lists as openai-fast (GPT-6 Luna, no reasoning). The exact backend version is chosen by Pollinations and can change, say that honestly. ';
     } else s += 'Mind: Astra Brain (Gemini) answers first when it is on; otherwise Groq, then Gemini, OpenAI or xAI if he added keys, and free Pollinations last; offline, a small on-device model or simple built-in replies. ';
+    s += `Default mind: Astra Brain (Gemini with her personality, through her own proxy) — its switch is ${o.brainOn === false ? 'OFF' : 'ON'}; if it is busy or off, Groq, then Gemini, OpenAI or xAI (only if he added keys), and free Pollinations last. `;
+    if (prov && !/astra brain/i.test(prov)) s += o.brainOn === false ? 'So right now Astra Brain is off and ' + prov + ' is answering. ' : 'So right now Astra Brain was busy or unreachable and ' + prov + ' is answering. ';
     s += 'He can switch the mind in Settings → Models & API keys (Astra Brain switch; Groq, OpenAI, xAI and Gemini keys). ';
-    s += 'If he asks about your default voice, your default mind/model/brain, your version or which AI is answering, answer directly and honestly from these facts in 1-3 short sentences: Roman Urdu with feminine grammar (bata rahi hoon, hoon, meri), plain Urdu words (awaz, dimaag, mood), no markdown, no asterisks, no bullet symbols; if he writes English, answer in English. ';
+    s += 'If he asks about your default voice, your default mind/model/brain, your version or which AI is answering, answer directly and honestly from these facts in 1-3 short sentences: Roman Urdu with feminine grammar (bata rahi hoon, hoon, meri), plain Urdu words (say awaz and dimaag, not voice and mind), no markdown, no asterisks, no bullet symbols; if he writes English, answer in English. ';
     return s.trim();
   }
   /** 3.3.7: honest offline answer for "which voice / which mind / which version" (no AI service is running). */

@@ -361,7 +361,7 @@
 
   const brainState = { offUntil: 0, told: false };
   // 3.3.7: live self-knowledge for every provider — the real version, voice and the provider/model that is answering this message
-  const selfFactsFor = (provider, model) => C.selfFacts({ version: C.VERSION, build: C.BUILD, platform: PLATFORM, voice: S.astraVoiceName, voiceOn: S.astraVoice !== false, provider, model });
+  const selfFactsFor = (provider, model) => C.selfFacts({ version: C.VERSION, build: C.BUILD, platform: PLATFORM, voice: S.astraVoiceName, voiceOn: S.astraVoice !== false, brainOn: S.astraBrain !== false, provider, model });
   let brainCtx = '';   // 3.3.3: compact context for Astra Brain, set by buildMessages()
   const brainWarm = { at: 0 };
   // 3.3.3: the free Render server sleeps after ~15 min; wake it while he is still typing so the first reply is not lost to the fallback

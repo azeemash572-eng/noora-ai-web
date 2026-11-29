@@ -42,7 +42,7 @@ test('3.3.1: brain no longer skipped for actionable text; tool prompt travels wi
   const a = read('app.js');
   assert.ok(!/opts\.brain && !vision && !withTools/.test(a), 'withTools must not skip the brain');
   assert.match(a, /opts\.brain && !opts\.only && S\.astraBrain !== false/);
-  assert.match(a, /this\.brain\(messages, withTools \? T\.toolPromptFallback\(PLATFORM\) : '', vision\)/);
+  assert.match(a, /this\.brain\(messages, withTools \? T\.toolPromptFallback\(PLATFORM\) : '', vision, /);
   assert.match(a, /if \(toolPrompt\) payload\.toolPrompt = toolPrompt;/);
   assert.match(a, /jsonTools: true/);
 });

@@ -1,4 +1,4 @@
-/* Astra AI 3.3.7 (formerly NOORA AI) command-center web / PWA / Android WebView. Storage keys preserved: noora.settings, IndexedDB noora-ai. */
+/* Astra AI 3.3.8 (formerly NOORA AI) command-center web / PWA / Android WebView. Storage keys preserved: noora.settings, IndexedDB noora-ai. */
 (function () {
   'use strict';
   const C = window.NooraCore, L = C.Lang;
@@ -361,7 +361,7 @@
 
   const brainState = { offUntil: 0, told: false };
   // 3.3.7: live self-knowledge for every provider — the real version, voice and the provider/model that is answering this message
-  const selfFactsFor = (provider, model) => C.selfFacts({ version: C.VERSION, build: C.BUILD, platform: PLATFORM, voice: S.astraVoiceName, voiceOn: S.astraVoice !== false, brainOn: S.astraBrain !== false, provider, model });
+  const selfFactsFor = (provider, model) => C.selfFacts({ version: C.VERSION, build: C.BUILD, platform: PLATFORM, voice: S.astraVoiceName, voiceOn: S.astraVoice !== false, brainOn: S.astraBrain !== false, webOn: S.webSearchOn !== false && S.netMode !== 'offline', provider, model });
   let brainCtx = '';   // 3.3.3: compact context for Astra Brain, set by buildMessages()
   const brainWarm = { at: 0 };
   // 3.3.3: the free Render server sleeps after ~15 min; wake it while he is still typing so the first reply is not lost to the fallback
@@ -375,7 +375,7 @@
   }
   const AI = {
     // 3.2.4: Astra Brain — Gemini with the Astra persona, behind a Render proxy (the key lives only on the server). Plain chat only; any failure falls through to the usual providers.
-    async brain(messages, toolPrompt, vision) {
+    async brain(messages, toolPrompt, vision, search) {
       // 3.3.6: photos too — the newest user turn may be an OpenAI-style [{type:'text'},{type:'image_url'}] array; images go as data URLs (server caps ~4 MB)
       const partsOf = (m) => Array.isArray(m.content) ? m.content : null;
       if (messages.some((m) => partsOf(m) && partsOf(m).some((p) => p && p.type === 'input_audio'))) return { failure: 'audio is not supported by the Brain' };
@@ -394,11 +394,12 @@
       const imgChars = turns.reduce((n, t) => n + (t.images || []).reduce((k, u) => k + u.length, 0), 0);
       if (imgChars > 3900000) return { failure: 'photo too large for the Brain' };
       if (toolPrompt) payload.toolPrompt = toolPrompt;
+      if (search) payload.search = 'auto';   // 3.3.8: Gemini Google Search grounding (the model decides when to search)
       payload.context = selfFactsFor('Astra Brain (Gemini, through the Astra Brain proxy)', '') + (brainCtx ? '\n' + brainCtx : '');
-      const r = await http(C.BRAIN_URL + '/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }, 40000);
+      const r = await http(C.BRAIN_URL + '/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }, search ? 55000 : 40000);
       brainWarm.at = Date.now();
       if (!r.ok) return { failure: r.error || 'HTTP ' + r.status, status: r.status };
-      try { const j = await r.res.json(); const t = String(j.reply || '').trim(); return t ? { text: t, model: j.model || '' } : { failure: 'empty reply' }; } catch (e) { return { failure: 'bad JSON' }; }
+      try { const j = await r.res.json(); const t = String(j.reply || '').trim(); return t ? { text: t, model: j.model || '', searched: !!j.searched, citations: Array.isArray(j.sources) ? j.sources.filter((x) => x && /^https?:\/\//.test(String(x.url || ''))).slice(0, 3).map((x) => ({ url: x.url, title: String(x.title || '').slice(0, 80) || String(x.url).replace(/^https?:\/\/(www\.)?/i, '').split('/')[0] })) : [] } : { failure: 'empty reply' }; } catch (e) { return { failure: 'bad JSON' }; }
     },
     async openAi(url, model, messages, key, opts = {}) {
       const stream = !!opts.stream;
@@ -481,6 +482,22 @@
       if (r.api === 'responses' && r.toolCalls && r.toolCalls.length) r.toolCalls = T.parseToolCalls({ tool_calls: r.toolCalls });
       return r;
     },
+    /** 3.3.8: fresh web results for providers that cannot search themselves: Brain /search (Google Search notes; the server falls back to DuckDuckGo / Wikipedia) → Google News headlines. */
+    async webContext(messages) {
+      const turns = messages.filter((m) => m && m.role !== 'system' && typeof m.content === 'string').map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', text: m.content }));
+      const query = C.searchQuery(turns); if (!query) return null;
+      let notes = '', cites = [];
+      if (S.astraBrain !== false && Date.now() > brainState.offUntil) {
+        const r = await http(C.BRAIN_URL + '/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query }) }, 40000);
+        if (r.ok) { try { const j = await r.res.json(); if (j && j.notes) { notes = String(j.notes); cites = (j.sources || []).filter((x) => x && /^https?:\/\//.test(String(x.url || ''))).slice(0, 3); } } catch (e) {} }
+      }
+      if (!notes) {
+        const news = await Live.news(query, L.ENGLISH);
+        if (news.items && news.items.length) { notes = news.items.slice(0, 5).map((x, i) => `[${i + 1}] ${x.title}${x.publisher ? ' — ' + x.publisher : ''}${x.date ? ' (' + x.date + ')' : ''}`).join('\n'); cites = news.items.slice(0, 2).filter((x) => x.url && /^https?:\/\//.test(x.url)).map((x) => ({ url: x.url, title: x.title })); }
+      }
+      if (!notes) return null;
+      return { text: 'WEB SEARCH RESULTS (fetched just now for: "' + query.slice(0, 120) + '"): ' + notes + ' — Answer his question from these results in your usual style; say plainly if they do not answer it; never claim you cannot search the web; do not paste links (the app shows sources).', citations: cites };
+    },
     async plain(messages) {
       if (messages.some((m) => typeof m.content !== 'string')) return { failure: 'no image support' };
       const r = await http('https://text.pollinations.ai/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages, model: 'openai', referrer: 'noora-ai-web' }) }, 60000);
@@ -496,8 +513,9 @@
       const withTools = !!opts.tools && !vision;
       const apiTools = withTools ? T.toolsForApi(PLATFORM) : null;
       const sysAppend = (msgsIn, extra) => msgsIn.map((m, i) => (i === 0 && m.role === 'system' && typeof m.content === 'string') ? Object.assign({}, m, { content: m.content + '\n\n' + extra }) : m);
-      const fallbackMsgs = withTools ? sysAppend(messages, T.toolPromptFallback(PLATFORM)) : messages;
-      const done = (r, via, extra) => { lastAnswer = { via, fellBack: !!(extra && extra.notice), ts: Date.now() }; try { refreshStatus(); } catch (e) {} return Object.assign({ text: C.cleanAi(r.text || ''), via, streamed: r.streamed, toolCalls: r.toolCalls || [], citations: r.citations || [], searched: !!r.searched }, extra || {}); };
+      let wctx = null;
+      let fallbackMsgs = withTools ? sysAppend(messages, T.toolPromptFallback(PLATFORM)) : messages;
+      const done = (r, via, extra) => { lastAnswer = { via, fellBack: !!(extra && extra.notice), ts: Date.now() }; try { refreshStatus(); } catch (e) {} return Object.assign({ text: C.cleanAi(r.text || ''), via, streamed: r.streamed, toolCalls: r.toolCalls || [], citations: (r.citations && r.citations.length) ? r.citations : (wctx ? wctx.citations : []), searched: !!r.searched || !!wctx }, extra || {}); };
       // 2.4.0: never burn ~20s on Groq / Gemini / Pollinations when offline or Offline mode is forced
       if (C.shouldSkipCloudAi(S, navigator.onLine)) {
         return { text: null, failure: 'no internet', network: true, skippedCloud: true };
@@ -506,13 +524,18 @@
       // 3.3.1: also for actionable text ("open settings", "call Ali"): the phone-action JSON-block instructions go along, and the reply is parsed like any JSON-tool answer.
       // 3.3.6: photos go to the Brain first too (Gemini sees images); the old providers stay as backup
       if (opts.brain && !opts.only && S.astraBrain !== false && Date.now() > brainState.offUntil) {
-        const b = await this.brain(messages, withTools ? T.toolPromptFallback(PLATFORM) : '', vision);
+        const b = await this.brain(messages, withTools ? T.toolPromptFallback(PLATFORM) : '', vision, !!(opts.search && opts.search.brain) && !vision && (!withTools || opts.search.force));
         if (b.text) return done(Object.assign(b, withTools ? { jsonTools: true } : {}), 'Astra Brain · ' + (b.model || 'Gemini'));
         if (b.status === 503 || b.status === 403 || b.status === 404) {
           brainState.offUntil = Date.now() + 600000;
           if (!brainState.told) { brainState.told = true; try { status("Astra Brain isn't switched on yet — using the standard AI for now."); } catch (e) {} }
         } else if (b.status === 429 || b.status === 502 || b.status === -1) { brainState.offUntil = Date.now() + 60000; }
         reasons.push('brain: ' + b.failure);
+      }
+      // 3.3.8: Brain did not answer → every other provider gets fresh web results when the question needs them (Web on)
+      if (opts.search && opts.search.force && !opts.only && !vision) {
+        try { wctx = await this.webContext(messages); } catch (e) { wctx = null; }
+        if (wctx) { try { status('Searching the web…'); } catch (e) {} messages = sysAppend(messages, wctx.text); fallbackMsgs = withTools ? sysAppend(messages, T.toolPromptFallback(PLATFORM)) : messages; }
       }
       const server = opts.only ? '' : (S.serverUrl || '').trim().replace(/\/+$/, '');   // 2.7.0: `only` = ask just that provider (Luna web search)
       if (server) {
@@ -2292,7 +2315,7 @@
       case 'Weather': return liveWeather(r.place, lang);
       // 2.7.0: with an OpenAI key and "Luna web search" on, live-fact questions are answered by Luna's hosted web search
       // (falls back to the Google News search below if OpenAI fails)
-      case 'LiveSearch': return S.webSearchOn !== false ? (C.lunaSearchActive(S) ? chat(text, lang, false, false, { luna: { query: r.query, numeric: r.numeric } }) : liveSearch(r.query, text, r.numeric, lang)) : chat(text, lang, false, false);
+      case 'LiveSearch': return S.webSearchOn !== false ? (C.lunaSearchActive(S) ? chat(text, lang, false, false, { luna: { query: r.query, numeric: r.numeric } }) : chat(text, lang, false, false, { forceSearch: true })) : chat(text, lang, false, false);
       default: return chat(text, lang, r.medical, r.emergency);
     }
   }
@@ -2344,7 +2367,7 @@
     };
     setVoiceState('THINKING');
     ssBegin(lang, !medical);
-    const r = await AI.chat(await buildMessages(lang, medical, null), false, Object.assign({ stream: true, onDelta, brain: !medical, tools: !medical && T.looksActionable(text) }, xo.luna ? { only: 'openai' } : {}));
+    const r = await AI.chat(await buildMessages(lang, medical, null), false, Object.assign({ stream: true, onDelta, brain: !medical, tools: !medical && T.looksActionable(text), search: (S.webSearchOn !== false && S.netMode !== 'offline' && navigator.onLine && !medical && !xo.luna) ? { brain: true, force: !!xo.forceSearch || C.needsWebSearch(text) } : null }, xo.luna ? { only: 'openai' } : {}));
     if (xo.luna && !(r.toolCalls && r.toolCalls.length) && (!r.text || /chat fallback/.test(r.via || ''))) { ssAbort(); removePending(); return liveSearch(xo.luna.query, text, xo.luna.numeric, lang); }   // no live answer from Luna → Google News search
     if (r.warning || r.text == null) ssAbort();
     const warn = medical ? C.medicalWarning(lang, emergency) + '\n\n' : '';
@@ -4152,7 +4175,7 @@
     'Location — sirf jab aap mausam/raasta poochein.'].join('\n'), [{ label: 'Phone actions kholo', go: true, fn: () => go('phone') }, { label: 'OK' }]);
   $('rowHelp').onclick = () => modal('Help', C.help ? (typeof C.help === 'function' ? C.help(prefLang() || L.ENGLISH) : String(C.help)) : 'Talk to me in English, Roman Urdu, Urdu or Arabic.', [{ label: 'OK' }]);
   $('rowPrivacy').onclick = () => modal('Privacy', 'Sab kuch isi phone par: chats, memory, routine log aur API keys (localStorage / IndexedDB). Routine log mein sirf waqt aur topic ki category hoti hai, messages nahi. AI jawab ke liye sirf aap ka sawal aap ke chune hue AI provider ko jaata hai.', [{ label: 'OK' }]);
-  $('rowWhatsNew').onclick = () => modal('What\'s new in Astra ' + C.VERSION, '• Version 3.3.7: Astra now knows her own version, voice and which AI is answering, and the Android app gets all of these updates\n• Khushbo\'s voice is warmer and a little lower, closer to the Stonic feel (Settings → Voice)\n• Default voice is now Khushbo (Gemini Aoede) — soft, sweet Urdu; change it in Settings → Voice\n• Astra Brain now remembers: your saved notes, your own rules and today\'s date go along with every question\n• Faster first reply: Astra wakes her Brain as soon as you open the app or start typing\n• The top bar now shows "Astra Brain · Gemini" when the Brain is on, not "free Pollinations"\n• Voice typing in Hindi letters is understood as Urdu, and Astra always answers in Roman Urdu letters\n• Plain everyday Urdu words (mashwara, mehfooz, behtari) — no heavy Hindi words\n• A different loving name each time, not the same one again and again\n• Memory switch off now also stops sending your saved notes\n• 3.3.x: soft Gemini voices (Zephyr, Kore, Aoede, Leda) on the speaker button — Settings → Voice\n• 3.3.x: Astra Brain also handles phone actions like "open settings" or "call Ali"', [{ label: 'OK' }]);
+  $('rowWhatsNew').onclick = () => modal('What\'s new in Astra ' + C.VERSION, '• Version 3.3.8: with the Web chip on, Astra really searches the web (Google Search through Astra Brain, search results for other AIs) and shows 1-3 source links; she no longer says she cannot search\n• Version 3.3.7: Astra now knows her own version, voice and which AI is answering, and the Android app gets all of these updates\n• Khushbo\'s voice is warmer and a little lower, closer to the Stonic feel (Settings → Voice)\n• Default voice is now Khushbo (Gemini Aoede) — soft, sweet Urdu; change it in Settings → Voice\n• Astra Brain now remembers: your saved notes, your own rules and today\'s date go along with every question\n• Faster first reply: Astra wakes her Brain as soon as you open the app or start typing\n• The top bar now shows "Astra Brain · Gemini" when the Brain is on, not "free Pollinations"\n• Voice typing in Hindi letters is understood as Urdu, and Astra always answers in Roman Urdu letters\n• Plain everyday Urdu words (mashwara, mehfooz, behtari) — no heavy Hindi words\n• A different loving name each time, not the same one again and again\n• Memory switch off now also stops sending your saved notes\n• 3.3.x: soft Gemini voices (Zephyr, Kore, Aoede, Leda) on the speaker button — Settings → Voice\n• 3.3.x: Astra Brain also handles phone actions like "open settings" or "call Ali"', [{ label: 'OK' }]);
   $('rowReset').onclick = () => { if ($('sDeleteAll')) $('sDeleteAll').click(); };
   // connect tools list
   function connItems() {

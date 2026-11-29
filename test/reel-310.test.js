@@ -5,10 +5,10 @@ const R = require('../reel/reel-core.js'); const C = require('../core.js');
 const root = path.join(__dirname, '..'); const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 
 test('3.1.0 version + build everywhere', () => {
-  assert.equal(C.VERSION, '3.3.7'); assert.equal(C.BUILD, 95); assert.equal(read('VERSION').trim(), '3.3.7');
+  assert.equal(C.VERSION, '3.3.8'); assert.equal(C.BUILD, 96); assert.equal(read('VERSION').trim(), '3.3.8');
   // 3.3.7: the Android APK bundles the web files, so version.json must always equal the shipped VERSION/BUILD and point at a published APK (a stale version.json hid 3.3.1-3.3.6 from the phone)
   const v = JSON.parse(read('version.json')); assert.equal(v.version, C.VERSION); assert.equal(v.build, C.BUILD); assert.match(v.apk, new RegExp('releases/download/v' + C.VERSION.replace(/\./g, '\\.') + '/Astra-' + C.VERSION.replace(/\./g, '\\.') + '\\.apk$'));
-  assert.match(read('sw.js'), /astra-shell-3\.3\.7/);
+  assert.match(read('sw.js'), /astra-shell-3\.3\.8/);
 });
 test('default project: 9:16, three preset scenes, end screen with handle, music at 20 % with ducking', () => {
   const p = R.defaultProject(); assert.equal(R.W, 1080); assert.equal(R.H, 1920);

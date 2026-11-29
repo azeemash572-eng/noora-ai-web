@@ -731,15 +731,40 @@
     } else s += 'Mind: Astra Brain (Gemini) answers first when it is on; otherwise Groq, then Gemini, OpenAI or xAI if he added keys, and free Pollinations last; offline, a small on-device model or simple built-in replies. ';
     s += `Default mind: Astra Brain (Gemini with her personality, through her own proxy) — its switch is ${o.brainOn === false ? 'OFF' : 'ON'}; if it is busy or off, Groq, then Gemini, OpenAI or xAI (only if he added keys), and free Pollinations last. `;
     if (prov && !/astra brain/i.test(prov)) s += o.brainOn === false ? 'So right now Astra Brain is off and ' + prov + ' is answering. ' : 'So right now Astra Brain was busy or unreachable and ' + prov + ' is answering. ';
+    if (o.webOn === false) s += 'Web search: OFF right now (the Web chip above the message box or Settings → Models & API keys is off). If he asks for current or unknown facts, say honestly that Web is off and ask him to switch it on. ';
+    else s += 'Web search: ON — you CAN search the web for real: Astra Brain uses Google Search, and other providers get fresh search results fed into this chat (with 1-3 source links shown under the reply). So never say you cannot search the internet or that you have no live access, and never answer a factual or current question with "I do not know" before searching; if a search truly finds nothing clear, say that. ';
     s += 'He can switch the mind in Settings → Models & API keys (Astra Brain switch; Groq, OpenAI, xAI and Gemini keys). ';
     s += 'If he asks about your default voice, your default mind/model/brain, your version or which AI is answering, answer directly and honestly from these facts in 1-3 short sentences: Roman Urdu with feminine grammar (bata rahi hoon, hoon, meri), plain Urdu words (say awaz and dimaag, not voice and mind), no markdown, no asterisks, no bullet symbols; if he writes English, answer in English. ';
     return s.trim();
   }
+  /** 3.3.8: should this message trigger a web search for providers that cannot decide themselves? (Astra Brain always has Google Search attached and decides on its own.) */
+  function needsWebSearch(text) {
+    const raw = String(text || '').trim(); if (raw.length < 4) return false;
+    const n = norm(raw); const words = n.split(/\s+/).filter(Boolean);
+    if (/\b(search|serch|sarch|google|dhoond|dhoondo|dhoondh|dhund|dhundo|talash|look ?up|find out|pata kar|pata karo|pata lagao|check kar|net pe|internet pe|web pe|online dekh)\b|ڈھونڈ|تلاش|खोज/.test(n)) return true;
+    if (selfQuestionReply(raw, {}) !== null) return false;
+    if (/\b(tum|tumhara|tumhari|tumhare|aap|aapka|aapki|your)\b.*\b(naam|name|awaz|voice|mind|dimaag|model|version|settings|mood|kaun ho|kon ho)\b/.test(n)) return false;
+    if (/^(hi|hello|hey|hii+|salam|assalam|aoa|walaikum|kaise|kaisi|kaisa|kya kar|love|i love|miss|thanks|thank|shukriya|ok\b|okay|acha|accha|theek|good (morning|night|evening)|gn\b|gm\b|bye|allah hafiz|khuda hafiz)/.test(n)) return false;
+    if (/\b(write|likho|likh do|poem|nazm|shayari|ghazal|code|python|javascript|translate|tarjuma|essay|story|kahani|joke|lateefa|draw|image|tasveer|photo|remind|reminder|alarm|timer|call|sms|whatsapp)\b/.test(n)) return false;
+    if (/\b(yaad aa|pyar|mohabbat|ishq|dil|udaas|khush|thak|neend|sona hai|bhook)\b/.test(n) && words.length < 8) return false;
+    const q = /\?|؟/.test(raw) || /\b(kya|kia|kaun|kon|konsa|kaunsa|kab|kahan|kaha|kidhar|kitna|kitne|kitni|kaise|kyun|kyon|kisne|kis ne|what|who|whom|when|where|which|how|why|tell me|batao|btao|bata do|bataiye|explain|samjhao|about|hai kya|hota hai|hoti hai|banai|banaya|banayi|founder|ceo|owner|company|app|software|website|latest|news|price|rate|score|result|released|launch)\b/.test(n);
+    if (q && words.length >= 3) return true;
+    if (words.length >= 3 && words.length <= 14 && /[A-Z][a-z]+/.test(raw.slice(1)) && /\b(ka|ki|ke|of|about|in|from|by)\b/.test(n)) return true;
+    return false;
+  }
+  /** 3.3.8: the topic to search for; a bare "search kr k btao" borrows the previous user question. turns: [{role, text}] */
+  function searchQuery(turns) {
+    const users = (turns || []).filter((t) => t && t.role === 'user').map((t) => String(t.text || '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+    const last = users[users.length - 1] || ''; const prev = users[users.length - 2] || '';
+    const bare = last.replace(/\b(search|serch|sarch|google|dhoondo|dhoond|dhundo|dhund|talash|kar|kr|ke|k|karke|krke|btao|batao|bata|do|dena|mje|mujhe|mujhay|mjhe|please|plz|zara|ab|aur|phir|dobara|pata|karo|lagao)\b/gi, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    return ((bare.length < 4 && prev) ? prev + ' ' + last : last).slice(0, 220);
+  }
   /** 3.3.7: honest offline answer for "which voice / which mind / which version" (no AI service is running). */
   function selfQuestionReply(text, o) {
     const n = norm(String(text || '')); o = o || {};
-    const askVoice = /\b(awaz|aawaz|avaz|awaaz|voice|aavaz)\b|آواز|आवाज़|आवाज/.test(n) && /\b(kon|kaun|kon si|kaun si|konsi|kaunsi|which|what|default|kya|konsa|kaunsa)\b|کون|कौन/.test(n);
-    const askMind = /\b(mind|dimaag|dimagh|dimag|brain|model|engine|ai)\b|دماغ|दिमाग/.test(n) && /\b(kon|kaun|kon sa|kaun sa|konsa|kaunsa|which|what|default|kya)\b|کون|कौन/.test(n);
+    const mine = /\b(default|tumhari|tumhara|tumhare|apki|apka|aapki|aapka|tumari|tumhri|teri|tera|your|ur|meri)\b/.test(n);
+    const askVoice = mine && /\b(awaz|aawaz|avaz|awaaz|voice|aavaz)\b|آواز|आवाज़|आवाज/.test(n) && /\b(kon|kaun|kon si|kaun si|konsi|kaunsi|which|what|default|kya|konsa|kaunsa)\b|کون|कौन/.test(n);
+    const askMind = mine && /\b(mind|dimaag|dimagh|dimag|brain|model|engine)\b|دماغ|दिमाग/.test(n) && /\b(kon|kaun|kon sa|kaun sa|konsa|kaunsa|which|what|default|kya)\b|کون|कौन/.test(n);
     const askVer = /\b(version|build)\b/.test(n) && /\b(kon|kaun|kya|which|what)\b/.test(n);
     if (!askVoice && !askMind && !askVer) return null;
     const sel = BRAIN_VOICES.includes(o.voice) ? o.voice : 'Aoede';
@@ -1219,8 +1244,8 @@
       .replace(/\s+/g, ' ')
       .trim();
   }
-  const VERSION = '3.3.7';
-  const BUILD = 95;   // Android versionCode for this release (shown subtly in About)
+  const VERSION = '3.3.8';
+  const BUILD = 96;   // Android versionCode for this release (shown subtly in About)
   // 2.3.0: ElevenLabs removed (paid; silent fallback in the Android WebView). Saved ElevenLabs keys are left untouched but unused.
   // 'native' = Android TextToSpeech through the NooraNative bridge (free, offline-capable, Google voices incl. ur-PK / hi-IN / pa-IN).
   const TTS_PROVIDERS = [
@@ -2014,7 +2039,7 @@
     keywords, questionRx, wikiLang, greetingReply, medicalWarning, noAi, visionNeedsKey, remembered, memoryList, forgot, help, word, notOnIphone, t4,
     money, perTola, perGram, fxText, metalText, cryptoText, weatherCode, weatherText, askPlace, failed,
     parseRss2Json, parseChatCompletion, cleanAi, tones, modes, modelPresets, MODEL_MAP, systemPrompt, systemPromptCompact, MEMORY_PROMPT_MAX, systemPromptLegacy, recent, searchPrompt, PRESETS, PROVIDER_FREE,
-    BRAIN_URL, BRAIN_VOICES, VOICE_LABELS, voiceLabel, selfFacts, selfQuestionReply, brainContext, PLAIN_WORDS, varyPetNames, PET_NAMES, cleanBrainSpeech, GROQ_BASE, GROQ_MODEL, GROQ_TIMEOUT_MS, GROQ_FIRST_MS, GROQ_TOTAL_MS, OWN_FIRST_MS, OWN_TOTAL_MS, CHAIN_BUDGET_MS, GROQ_MODELS, groqModelInfo, groqExtraFor, XAI_CHAT_BASE, XAI_CHAT_MODEL, OPENAI_BASE, OPENAI_MODEL, OPENAI_MODELS, openaiModelInfo, openaiEffortFor, openaiExtraFor, openaiKeyOf, openaiErrorText, OPENAI_REASONING, OPENAI_REASONING_LEVELS, openaiReasoningOf, openaiWebSearchOn, lunaSearchActive, toResponsesInput, toResponsesTools, buildResponsesRequest, parseResponsesOutput, parseResponsesStream, responsesCitations, responsesShouldFallback, openaiResponsesCall, groqKeyOf, ownProviderOf, aiRoute, failureKind, fallbackNotice, routeSummary, redactKeys, runAiChain,
+    BRAIN_URL, BRAIN_VOICES, VOICE_LABELS, voiceLabel, selfFacts, selfQuestionReply, needsWebSearch, searchQuery, brainContext, PLAIN_WORDS, varyPetNames, PET_NAMES, cleanBrainSpeech, GROQ_BASE, GROQ_MODEL, GROQ_TIMEOUT_MS, GROQ_FIRST_MS, GROQ_TOTAL_MS, OWN_FIRST_MS, OWN_TOTAL_MS, CHAIN_BUDGET_MS, GROQ_MODELS, groqModelInfo, groqExtraFor, XAI_CHAT_BASE, XAI_CHAT_MODEL, OPENAI_BASE, OPENAI_MODEL, OPENAI_MODELS, openaiModelInfo, openaiEffortFor, openaiExtraFor, openaiKeyOf, openaiErrorText, OPENAI_REASONING, OPENAI_REASONING_LEVELS, openaiReasoningOf, openaiWebSearchOn, lunaSearchActive, toResponsesInput, toResponsesTools, buildResponsesRequest, parseResponsesOutput, parseResponsesStream, responsesCitations, responsesShouldFallback, openaiResponsesCall, groqKeyOf, ownProviderOf, aiRoute, failureKind, fallbackNotice, routeSummary, redactKeys, runAiChain,
     VERSION, TTS_PROVIDERS, DEFAULT_VOICE_SETTINGS, XAI_TTS_URL, XAI_VOICES, TTS_CHUNK, effectiveTtsProvider, activeVoiceLabel, PIPER_VOICES, piperVoiceFor, ttsLocalesFor, rankNativeVoices, buildXaiTtsRequest, mapXaiTtsError, cleanSpeakText, chunkSpeakText, scoreDeviceVoice, pickBestDeviceVoice, describeDefaultVoice, mergeVoiceSettings, ttsProviderReady, speechErrorMessage, assertNoHardcodedSecrets,
     MEMORY_CATEGORIES, FILE_LIMITS, migrateSettings, homeGreeting, homeLangKey, BUILD, searchConversations, renameConversationRecord, validateUpload, fileMetadata,
     parseSSEChunk, parseStreamBuffer, selectAiProvider, selectImageProvider, selectVideoProvider, imageOpPrompt, imageTestMessage, buildOpenAiImageGen, parseOpenAiImage, imageBaseOk, IMAGE_EDIT_OPS,

@@ -11,7 +11,7 @@ test('3.3.7: every shipped .js file parses (3.3.6 shipped a SyntaxError in the W
 });
 
 test('3.3.7: version bump and build number', () => {
-  assert.equal(C.VERSION, '3.3.7'); assert.equal(C.BUILD, 95); assert.equal(read('VERSION').trim(), '3.3.7');
+  assert.equal(C.VERSION, '3.3.8'); assert.equal(C.BUILD, 96); assert.equal(read('VERSION').trim(), '3.3.8');
 });
 
 test('selfFacts: version, Khushbo default voice, other voices, provider/model, where to switch', () => {
